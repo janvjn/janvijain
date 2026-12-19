@@ -1894,6 +1894,10 @@ html body .lib-book figcaption b{font-weight:500}
 html body .lib-grid{align-items:start}
 html body .lib-book{align-content:start;grid-template-rows:auto auto}
 html body .lib-book .lib-cover{width:100%;aspect-ratio:2/3;height:auto}
+   /* about me (desk): photo and text centered */
+html body [data-panel="about"] .about-short{grid-template-columns:minmax(0,1fr)!important;justify-items:center!important;text-align:center!important;gap:20px!important;max-width:560px;margin-inline:auto}
+html body [data-panel="about"] .about-short img.about-photo{width:200px!important}
+html body [data-panel="about"] .about-short p{margin-inline:auto!important}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 </head>
