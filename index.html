@@ -1866,7 +1866,6 @@ html body .intro.hero2 .hsent .hn .c:hover{color:#A9B8F0!important;opacity:.55;t
 html body .intro.hero2 .hsent .hn .dot.c:hover{color:#A9B8F0!important}
 html body .intro.hero2 .now,html body .intro.hero2 .avail{text-align:left!important;justify-content:flex-start!important;align-self:flex-start!important;justify-self:start!important;margin-left:0!important;margin-right:auto!important;transform:none!important;left:auto!important}
 
-#jmHost{position:fixed;left:-9999px;bottom:0;width:300px;height:80px;opacity:0;pointer-events:none}
 #spPlayer{display:none!important}
 html body .tplay #tarotText.read{color:#D17BB0!important}
 html body .ft .ft-np.on .np-t{color:#D17BB0}
@@ -3341,7 +3340,7 @@ const SONGS = [
   sleeve.querySelectorAll('img').forEach(im=>im.hidden=true);disc.querySelector('img').hidden=true;
   cover(k).then(url=>{if(k!==i)return;setImg(sleeve.querySelector('img'),url);setImg(disc.querySelector('img'),url);});
   cover((k+1)%SONGS.length);
-  if(m&&play&&window.jmPlay) window.jmPlay('spotify:'+m[1]+':'+m[2]);
+  if(play&&window.jmSong) window.jmSong(s,{toggle:false});
   if(play){v.classList.add('tuck');clearTimeout(v._p);v._p=setTimeout(()=>v.classList.remove('tuck'),280);}
   if(play)v.classList.add('playing');}
  sleeve.addEventListener('click',()=>{i=(i+1)%SONGS.length;show(i,true);});
@@ -3790,19 +3789,34 @@ function mountIG(){ if(/claude/.test(location.hostname)||location.protocol==='fi
 window.addEventListener('hashchange',()=>setTimeout(mountIG,120)); setTimeout(mountIG,150);
 
 /* footer now playing: a song from her list, changes each visit */
-(function(){const a=document.getElementById('ftNow'),t=document.getElementById('ftNowT');if(!a||typeof SONGS==='undefined'||!SONGS.length)return;const x=SONGS[Math.floor(Math.random()*SONGS.length)];t.textContent=(x.title+' · '+x.artist).toLowerCase();if(x.link)a.href=x.link;const m=(x.link||'').match(/open\.spotify\.com\/(track|album|playlist)\/([A-Za-z0-9]+)/);if(m)a.addEventListener('click',e=>{if(!window.jmPlay)return;e.preventDefault();window.jmPlay('spotify:'+m[1]+':'+m[2]);a.classList.toggle('on');});})();
+(function(){const a=document.getElementById('ftNow'),t=document.getElementById('ftNowT');if(!a||typeof SONGS==='undefined'||!SONGS.length)return;const x=SONGS[Math.floor(Math.random()*SONGS.length)];t.textContent=(x.title+' · '+x.artist).toLowerCase();if(x.link)a.href=x.link;
+ a.addEventListener('click',e=>{if(!window.jmSong)return;e.preventDefault();window.jmSong(x,{volume:1,toggle:true});a.classList.toggle('on');});
+ let hv=false; a.addEventListener('mouseenter',()=>{if(!window.jmSong||!navigator.userActivation||!navigator.userActivation.hasBeenActive)return; if(window.jmAudio&&!window.jmAudio.paused&&a.classList.contains('on'))return; hv=true; window.jmSong(x,{volume:.15,toggle:false});});
+ a.addEventListener('mouseleave',()=>{if(hv&&!a.classList.contains('on')&&window.jmStop)window.jmStop(); hv=false;});})();
 
-/* ---- one hidden spotify player for the whole site (record sleeve + footer) ---- */
+/* ---- music for the whole site (record sleeve + footer): 30-second previews from apple music, played in a plain <audio> ---- */
 (function(){
- let ctl=null,pending=null,cur=null;
- const host=document.createElement('div');host.id='jmHost';host.setAttribute('aria-hidden','true');
- const slot=document.createElement('div');host.appendChild(slot);document.body.appendChild(host);
- window.onSpotifyIframeApiReady=API=>{API.createController(slot,{uri:'spotify:track:4Ilw2lD6z4WBqh65vUUZUf',width:300,height:80},c=>{ctl=c;
-   c.addListener('ready',()=>{if(pending){c.play();pending=null;}});
-   if(pending){const u=pending;pending=null;go(u);} });};
- function go(uri){ if(!ctl){pending=uri;return;} if(uri===cur){ctl.togglePlay();return;} cur=uri; pending=uri; ctl.loadUri(uri); setTimeout(()=>{if(pending===uri){ctl.play();pending=null;}},900); }
- window.jmPlay=go;
- const sc=document.createElement('script');sc.src='https://open.spotify.com/embed/iframe-api/v1';sc.async=true;document.head.appendChild(sc);
+ const au=new Audio(); au.preload='auto'; let cur=null, unlocked=false;
+ const SILENT=URL.createObjectURL(new Blob([new Uint8Array([82,73,70,70,36,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,68,172,0,0,136,88,1,0,2,0,16,0,100,97,116,97,0,0,0,0])],{type:'audio/wav'}));
+ const cache={};
+ function key(x){return (x.title+'|'+x.artist).toLowerCase();}
+ function lookup(x){ const k=key(x); if(cache[k]) return cache[k];
+   cache[k]=new Promise(res=>{ if(x.src){res(x.src);return;} const cb='jm'+Math.random().toString(36).slice(2); const sc=document.createElement('script'); let done=false;
+     window[cb]=d=>{done=true; let u=null; try{const r=(d.results||[]); const want=x.artist.toLowerCase(); const hit=r.find(t=>t.previewUrl&&(t.artistName||'').toLowerCase().includes(want.split(/[ ,&]/)[0]))||r.find(t=>t.previewUrl); u=hit?hit.previewUrl:null;}catch(e){} res(u); delete window[cb]; sc.remove();};
+     sc.src='https://itunes.apple.com/search?media=music&entity=song&limit=8&term='+encodeURIComponent(x.title+' '+x.artist)+'&callback='+cb; sc.onerror=()=>{if(!done)res(null);}; document.head.appendChild(sc); setTimeout(()=>{if(!done)res(null);},6000); });
+   return cache[k]; }
+ function unlock(){ if(unlocked) return; unlocked=true; try{ if(!au.src){ au.src=SILENT; const pr=au.play(); if(pr) pr.then(()=>au.pause()).catch(()=>{}); } }catch(e){} }
+ document.addEventListener('pointerdown',unlock,{once:true,capture:true}); document.addEventListener('keydown',unlock,{once:true,capture:true});
+ async function play(x,{volume=1,toggle=true}={}){ const k=key(x);
+   if(cur===k&&toggle){ if(au.paused){au.volume=volume;au.play().catch(()=>{});} else au.pause(); return; }
+   if(cur===k&&!toggle){ au.volume=volume; if(au.paused) au.play().catch(()=>{}); return; }
+   cur=k; au.volume=volume; const u=await lookup(x); if(cur!==k) return;
+   if(!u){ if(toggle&&x.link) window.open(x.link,'_blank','noopener'); return; }
+   au.src=u; au.currentTime=0; au.play().catch(()=>{}); }
+ window.jmSong=play; window.jmStop=()=>au.pause(); window.jmAudio=au;
+ /* warm the previews once the page is idle, so a click plays straight away */
+ const warm=()=>{ if(typeof SONGS!=='undefined') SONGS.forEach(lookup); };
+ ('requestIdleCallback' in window)?requestIdleCallback(warm,{timeout:4000}):setTimeout(warm,2500);
 })();
 
 
